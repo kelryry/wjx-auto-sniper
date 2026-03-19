@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         问卷星AI自动填写
-// @version      2.0.0
+// @version      2.0.1
 // @description  支持 OpenAI 兼容 / Google Gemini / Anthropic Claude 多种大模型 API 自动回答问卷，支持新版VM页面、协议自动勾选、手机号强力填充、漏题自动定位高亮。
 // @author       ZainCheung (原作者) & kelryry (AI适配版作者)
 // @license      GPL-3.0-only
@@ -660,26 +660,44 @@
     // =========================================================================
 
     function checkTimeAndRedirect() {
-        const targetTime = new Date(USER_CONFIG.START_TIME).getTime();
-        const now = Date.now();
+        const rawStr = USER_CONFIG.START_TIME;
+        // 将 "YYYY-M-D HH:mm:ss" 标准化为 "YYYY-MM-DDTHH:mm:ss"
+        const isoStr = rawStr.replace(
+            /(\d{4})-(\d{1,2})-(\d{1,2})\s/,
+            (_, y, m, d) => `${y}-${m.padStart(2,'0')}-${d.padStart(2,'0')}T`
+        );
+        const targetTime = new Date(isoStr).getTime();
         const bufferMs = USER_CONFIG.PRE_LOAD_OFFSET * 1000;
-        const waitTime = targetTime - now - bufferMs;
+        const now = Date.now();
 
-        if (waitTime > 0) {
-            console.log(`[Timer] 等待抢答... 剩余 ${(waitTime / 1000).toFixed(1)} 秒`);
+        console.log(`[Timer] START_TIME 原始值: "${rawStr}"`);
+        console.log(`[Timer] 解析后 ISO 字符串: "${isoStr}"`);
+        console.log(`[Timer] targetTime (ms): ${targetTime}`);
+        console.log(`[Timer] now (ms): ${now}`);
+        console.log(`[Timer] bufferMs: ${bufferMs}`);
+        console.log(`[Timer] 判断: now(${now}) < targetTime - bufferMs(${targetTime - bufferMs}) => ${now < targetTime - bufferMs}`);
+
+        if (now < targetTime - bufferMs) {
+            console.log(`[Timer] 等待抢答... 剩余 ${((targetTime - bufferMs - Date.now()) / 1000).toFixed(1)} 秒`);
             // 创建倒计时遮罩
             let div = document.createElement('div');
-            div.style = "position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.8);color:white;z-index:9999;display:flex;justify-content:center;align-items:center;font-size:24px;";
+            div.style.cssText = "position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.8);color:white;z-index:9999;display:flex;justify-content:center;align-items:center;font-size:24px;";
             div.id = "timer-mask";
-            div.innerText = "等待抢答...";
             document.body.appendChild(div);
 
-            setTimeout(() => location.reload(), waitTime);
+            const interval = setInterval(() => {
+                const remaining = (targetTime - bufferMs - Date.now()) / 1000;
+                if (remaining <= 0) {
+                    clearInterval(interval);
+                    location.reload();
+                } else {
+                    div.innerText = `等待抢答... 剩余 ${remaining.toFixed(1)} 秒`;
+                }
+            }, 100);
+
             return false;
         }
 
-        let mask = document.getElementById("timer-mask");
-        if (mask) mask.remove();
         return true;
     }
 
